@@ -40,16 +40,6 @@ func (h *minHeap) Empty() bool {
 	return len(h.nodes) == 0
 }
 
-// MinF returns the smallest F among live entries. ok is false when the open
-// list is empty.
-func (h *minHeap) MinF() (float32, bool) {
-	h.discardClosedRoot()
-	if len(h.nodes) == 0 {
-		return 0, false
-	}
-	return h.nodes[0].F, true
-}
-
 func (h *minHeap) Push(index int32, f float32) {
 	h.nodes = append(h.nodes, heapEntry{Index: index, F: f, H: h.state.states[index].H})
 	h.siftUp(len(h.nodes) - 1)
