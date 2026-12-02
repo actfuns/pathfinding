@@ -227,7 +227,6 @@ func (j *JPSPlusFinder) FindPath(startX, startY, endX, endY int32, grid Grid, ds
 func (j *JPSPlusFinder) findPath(startX, startY, endX, endY int32, grid Grid, states *searchStates) ([][2]int32, error) {
 	openList := &minHeap{nodes: states.heap[:0], state: states}
 	defer func() {
-		clear(openList.nodes[:cap(openList.nodes)])
 		states.heap = openList.nodes[:0]
 	}()
 	pathBuf := states.pathBuf[:0]
@@ -252,8 +251,11 @@ func (j *JPSPlusFinder) findPath(startX, startY, endX, endY int32, grid Grid, st
 	endIdx := states.index(endNode)
 	openList.Push(startIdx, startState.F)
 
-	for !openList.Empty() {
-		nodeIdx := openList.Pop()
+	for {
+		nodeIdx, ok := openList.popOpen()
+		if !ok {
+			break
+		}
 		node := grid.GetNodeAt(nodeIdx%states.width, nodeIdx/states.width)
 		states.states[nodeIdx].Closed = true
 

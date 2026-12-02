@@ -10,6 +10,11 @@ type heapEntry struct {
 
 // minHeap is a binary heap for the A* open list, ordered by F value. When
 // tieBreak is set, equal F values are ordered by H using the per-search state.
+//
+// It uses lazy deletion: an improved node is pushed as a new entry instead of
+// updating the existing one in place. Stale entries for closed nodes are
+// discarded once they reach the root. This removes the per-node heap position
+// bookkeeping (and its cache-unfriendly writes) from the hot path.
 type minHeap struct {
 	nodes    []heapEntry
 	tieBreak bool
@@ -28,38 +33,72 @@ func (h *minHeap) less(a, b heapEntry) bool {
 
 func (h *minHeap) Len() int { return len(h.nodes) }
 
-func (h *minHeap) Empty() bool { return len(h.nodes) == 0 }
-
-func (h *minHeap) Push(index int32, f float32) {
-	pos := len(h.nodes)
-	h.nodes = append(h.nodes, heapEntry{Index: index, F: f, H: h.state.states[index].H})
-	h.setHeapIndex(index, int32(pos))
-	h.siftUp(pos)
+// Empty reports whether the open list has no live entries. Stale entries for
+// closed nodes are discarded from the root as they surface.
+func (h *minHeap) Empty() bool {
+	h.discardClosedRoot()
+	return len(h.nodes) == 0
 }
 
+// MinF returns the smallest F among live entries. ok is false when the open
+// list is empty.
+func (h *minHeap) MinF() (float32, bool) {
+	h.discardClosedRoot()
+	if len(h.nodes) == 0 {
+		return 0, false
+	}
+	return h.nodes[0].F, true
+}
+
+func (h *minHeap) Push(index int32, f float32) {
+	h.nodes = append(h.nodes, heapEntry{Index: index, F: f, H: h.state.states[index].H})
+	h.siftUp(len(h.nodes) - 1)
+}
+
+// Pop removes and returns the index with the smallest F. Callers must ensure
+// the heap is non-empty (for example via Empty).
 func (h *minHeap) Pop() int32 {
+	h.discardClosedRoot()
+	return h.popRoot()
+}
+
+// popOpen removes stale entries until it finds an open node.
+func (h *minHeap) popOpen() (int32, bool) {
+	for len(h.nodes) > 0 {
+		index := h.popRoot()
+		if !h.state.states[index].Closed {
+			return index, true
+		}
+	}
+	return 0, false
+}
+
+func (h *minHeap) popRoot() int32 {
 	n := len(h.nodes)
 	root := h.nodes[0]
 	last := h.nodes[n-1]
 	h.nodes = h.nodes[:n-1]
-	h.setHeapIndex(root.Index, -1)
 	if n == 1 {
 		return root.Index
 	}
 	h.nodes[0] = last
-	h.setHeapIndex(last.Index, 0)
 	h.siftDown(0)
 	return root.Index
 }
 
+// UpdateItem records an improved (decreased) priority for index by pushing a
+// duplicate entry. The older entry is discarded lazily once the node closes.
 func (h *minHeap) UpdateItem(index int32, f float32) {
-	pos := int(h.state.states[index].HeapIndex)
-	if pos < 0 || pos >= len(h.nodes) || h.nodes[pos].Index != index {
-		return
+	h.Push(index, f)
+}
+
+// discardClosedRoot drops entries for closed nodes sitting at the root. Every
+// stale entry has an F no smaller than the live entry that replaced it, so it
+// can only reach the root after the replacement has been processed.
+func (h *minHeap) discardClosedRoot() {
+	for len(h.nodes) > 0 && h.state.states[h.nodes[0].Index].Closed {
+		h.popRoot()
 	}
-	h.nodes[pos].F = f
-	h.nodes[pos].H = h.state.states[index].H
-	h.siftUp(pos)
 }
 
 func (h *minHeap) siftUp(pos int) {
@@ -71,11 +110,9 @@ func (h *minHeap) siftUp(pos int) {
 			break
 		}
 		h.nodes[pos] = parentEntry
-		h.setHeapIndex(parentEntry.Index, int32(pos))
 		pos = parent
 	}
 	h.nodes[pos] = entry
-	h.setHeapIndex(entry.Index, int32(pos))
 }
 
 func (h *minHeap) siftDown(pos int) {
@@ -93,15 +130,8 @@ func (h *minHeap) siftDown(pos int) {
 		if !h.less(h.nodes[child], entry) {
 			break
 		}
-		childEntry := h.nodes[child]
-		h.nodes[pos] = childEntry
-		h.setHeapIndex(childEntry.Index, int32(pos))
+		h.nodes[pos] = h.nodes[child]
 		pos = child
 	}
 	h.nodes[pos] = entry
-	h.setHeapIndex(entry.Index, int32(pos))
-}
-
-func (h *minHeap) setHeapIndex(index int32, pos int32) {
-	h.state.states[index].HeapIndex = pos
 }

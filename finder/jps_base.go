@@ -119,7 +119,6 @@ func findJPSPath(startX, startY, endX, endY int32, grid Grid, states *searchStat
 	}()
 	openList := &minHeap{nodes: states.heap[:0], state: states}
 	defer func() {
-		clear(openList.nodes[:cap(openList.nodes)])
 		states.heap = openList.nodes[:0]
 	}()
 	pathBuf := states.pathBuf[:0]
@@ -136,8 +135,11 @@ func findJPSPath(startX, startY, endX, endY int32, grid Grid, states *searchStat
 	openList.Push(startIdx, startState.F)
 	startState.Opened = 1
 
-	for !openList.Empty() {
-		nodeIdx := openList.Pop()
+	for {
+		nodeIdx, ok := openList.popOpen()
+		if !ok {
+			break
+		}
 		node := grid.GetNodeAt(nodeIdx%states.width, nodeIdx/states.width)
 		states.states[nodeIdx].Closed = true
 

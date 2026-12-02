@@ -7,7 +7,6 @@ type nodeState struct {
 	SearchID    int64
 	G, H, F     float32
 	Parent      int32
-	HeapIndex   int32
 	RetainCount int16
 	Opened      int8
 	Closed      bool
@@ -61,7 +60,7 @@ func (s *searchStates) get(n *Node) *nodeState {
 func (s *searchStates) at(i int32) *nodeState {
 	st := &s.states[int(i)]
 	if st.SearchID != s.seq {
-		*st = nodeState{SearchID: s.seq, Parent: -1, HeapIndex: -1}
+		*st = nodeState{SearchID: s.seq, Parent: -1}
 	}
 	return st
 }

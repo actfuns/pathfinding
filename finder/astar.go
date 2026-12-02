@@ -94,8 +94,11 @@ func (f *AStarFinder) findPath(startX, startY, endX, endY int32, grid Grid, stat
 	neighborBuf := states.neighborBuf[:0]
 	defer func() { states.neighborBuf = neighborBuf }()
 
-	for !openList.Empty() {
-		nodeIdx := openList.Pop()
+	for {
+		nodeIdx, ok := openList.popOpen()
+		if !ok {
+			return nil, nil
+		}
 		nodeState := &states.states[nodeIdx]
 		nodeState.Closed = true
 
@@ -140,6 +143,4 @@ func (f *AStarFinder) findPath(startX, startY, endX, endY int32, grid Grid, stat
 			}
 		}
 	}
-
-	return nil, nil
 }
